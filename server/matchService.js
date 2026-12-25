@@ -8,10 +8,76 @@ import {
 } from './cricket.js';
 import { generateNextDelivery } from './simulator.js';
 
+export const VALID_REACTIONS = ['six', 'four', 'wicket', 'applause'];
+
+const REACTION_BOOST = {
+  six: 12,
+  four: 8,
+  wicket: 14,
+  applause: 5,
+};
+
 export function createMatchService({ store, pubsub, ai }) {
   let simulatorTimer = null;
   let loopResetTimeout = null;
   let ticking = false;
+
+  // Rolling 45s crowd-energy state per match (Virtual Stadium)
+  const crowdStates = new Map();
+
+  function getCrowdEnergy(matchId, now = Date.now()) {
+    let state = crowdStates.get(matchId);
+    if (!state) {
+      state = {
+        events: [],
+        totals: { six: 0, four: 0, wicket: 0, applause: 0 },
+        eventBoost: 0,
+      };
+      crowdStates.set(matchId, state);
+    }
+
+    const cutoff = now - 45_000;
+    while (state.events.length > 0 && state.events[0].ts <= cutoff) {
+      state.events.shift();
+    }
+
+    // Decay transient match-event hype smoothly
+    const decayedBoost = Math.max(0, state.eventBoost * 0.94);
+    state.eventBoost = decayedBoost;
+
+    let recentReactionScore = 0;
+    const recentCounts = { six: 0, four: 0, wicket: 0, applause: 0 };
+    for (const ev of state.events) {
+      const ageFactor = Math.max(0.15, 1 - (now - ev.ts) / 45_000);
+      recentReactionScore += (REACTION_BOOST[ev.type] || 5) * ageFactor;
+      if (recentCounts[ev.type] !== undefined) recentCounts[ev.type] += 1;
+    }
+
+    const energy = Math.min(100, Math.round(18 + recentReactionScore + decayedBoost));
+    const atmosphere =
+      energy >= 80
+        ? 'Roaring Stadium'
+        : energy >= 58
+          ? 'Electric'
+          : energy >= 36
+            ? 'Buzzing'
+            : 'Calm';
+
+    return {
+      energy,
+      atmosphere,
+      recentCounts,
+      totals: { ...state.totals },
+    };
+  }
+
+  function boostCrowdFromBall(matchId, ball) {
+    getCrowdEnergy(matchId);
+    const state = crowdStates.get(matchId);
+    if (ball.isWicket) state.eventBoost = Math.min(45, state.eventBoost + 28);
+    else if (ball.runsOffBat === 6) state.eventBoost = Math.min(45, state.eventBoost + 24);
+    else if (ball.runsOffBat === 4) state.eventBoost = Math.min(45, state.eventBoost + 14);
+  }
 
   function getMatchSnapshot(matchId) {
     const match = store.getMatch(matchId);
@@ -157,12 +223,15 @@ export function createMatchService({ store, pubsub, ai }) {
     const updatedCycleBalls = [...cycleBallsBefore, savedBall];
     const updatedMatch = store.getMatch(matchId);
     const scorecardAfter = computeScorecard(updatedMatch, updatedCycleBalls);
+    boostCrowdFromBall(matchId, savedBall);
+    const crowdEnergy = getCrowdEnergy(matchId);
 
     // 1. Broadcast ball IMMEDIATELY (required contract: type="ball", increasing integer seq)
     pubsub.publish(matchId, {
       type: 'ball',
       ...savedBall,
       scorecard: scorecardAfter,
+      crowdEnergy,
     });
 
     // 2. Score predictions if an over just completed
@@ -231,6 +300,43 @@ export function createMatchService({ store, pubsub, ai }) {
     },
 
     getMatchSnapshot,
+
+    getCrowdEnergy(matchId) {
+      return getCrowdEnergy(matchId);
+    },
+
+    addReaction(matchId, type, userName = 'Fan') {
+      const match = store.getMatch(matchId);
+      if (!match) return { error: 'Match not found', status: 404 };
+      const cleanType = String(type || '').toLowerCase();
+      if (!VALID_REACTIONS.includes(cleanType)) {
+        return {
+          error: `Reaction must be one of: ${VALID_REACTIONS.join(', ')}.`,
+          status: 400,
+        };
+      }
+
+      const now = Date.now();
+      getCrowdEnergy(matchId, now);
+      const state = crowdStates.get(matchId);
+      state.events.push({ type: cleanType, ts: now });
+      state.totals[cleanType] += 1;
+
+      const crowdEnergy = getCrowdEnergy(matchId, now);
+      const event = {
+        type: 'crowd_energy',
+        matchId,
+        reaction: {
+          id: `${now}-${Math.random().toString(36).slice(2, 7)}`,
+          type: cleanType,
+          userName,
+          ts: now,
+        },
+        crowdEnergy,
+      };
+      pubsub.publish(matchId, event);
+      return { status: 201, ...event };
+    },
 
     getBallsSince(matchId, sinceSeq) {
       return store.getBallsSince(matchId, sinceSeq);

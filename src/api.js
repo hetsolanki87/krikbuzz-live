@@ -79,6 +79,13 @@ export const api = {
       body: { text },
     }),
 
+  getReactions: (id) => request(`/api/matches/${encodeURIComponent(id)}/reactions`),
+  sendReaction: (id, type) =>
+    request(`/api/matches/${encodeURIComponent(id)}/reactions`, {
+      method: 'POST',
+      body: { type },
+    }),
+
   askMatch: (id, question) =>
     request(`/api/matches/${encodeURIComponent(id)}/ask`, {
       method: 'POST',

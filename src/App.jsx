@@ -10,6 +10,9 @@ import { FanChat } from './components/FanChat.jsx';
 import { AskMatch } from './components/AskMatch.jsx';
 import { AuthModal } from './components/AuthModal.jsx';
 import { AdminPanel } from './components/AdminPanel.jsx';
+import { VirtualStadium } from './components/VirtualStadium.jsx';
+import { WinProbabilityCard } from './components/WinProbabilityCard.jsx';
+import { BallImpactVisualizer } from './components/BallImpactVisualizer.jsx';
 
 const TABS = [
   { id: 'feed', label: 'Live', Icon: Radio },
@@ -81,6 +84,8 @@ export default function App() {
     summaries,
     leaderboard,
     chatMessages,
+    crowdEnergy,
+    lastReaction,
     lastSeq,
     replayedCount,
   } = useMatchStream({ matchId, onWicket: handleWicketEvent });
@@ -155,11 +160,26 @@ export default function App() {
         {/* Admin controls when signed in as admin */}
         {user?.role === 'admin' && <AdminPanel matchId={matchId} />}
 
+        {/* Unique Match-Day Intelligence Row: Win Probability + Virtual Stadium */}
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+          <div className="lg:col-span-7">
+            <WinProbabilityCard scorecard={scorecard} />
+          </div>
+          <div className="lg:col-span-5">
+            <VirtualStadium
+              matchId={matchId}
+              crowdEnergy={crowdEnergy}
+              lastReaction={lastReaction}
+            />
+          </div>
+        </div>
+
         {/* Desktop 2-column Match Centre / Mobile Tabbed Views */}
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-          {/* Left column: Ball-by-Ball Commentary (always visible on desktop, 'feed' tab on mobile) */}
-          <div className={`${activeTab === 'feed' ? 'block' : 'hidden'} lg:col-span-7 lg:block`}>
-            <div className="mb-3 flex items-center justify-between">
+          {/* Left column: Ball Impact Visualizer + Ball-by-Ball Commentary */}
+          <div className={`${activeTab === 'feed' ? 'block' : 'hidden'} space-y-4 lg:col-span-7 lg:block`}>
+            <BallImpactVisualizer balls={balls} />
+            <div className="flex items-center justify-between">
               <h2 className="text-sm font-bold uppercase tracking-wider text-slate-300">
                 Ball-by-Ball Commentary
               </h2>

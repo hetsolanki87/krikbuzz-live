@@ -231,7 +231,104 @@ export function generateNextDelivery(matchMeta, scorecard, cycleBalls, override 
     nextStriker,
     nextNonStriker,
     bowler,
+    shotMeta: buildShotMeta({ runsOffBat, isWicket, wicketType, extraType }),
   };
   ballDraft.label = formatBallLabel(ballDraft);
   return ballDraft;
+}
+
+const FIELD_REGIONS = [
+  { region: 'Fine Leg', angleDeg: 215 },
+  { region: 'Square Leg', angleDeg: 255 },
+  { region: 'Deep Mid-Wicket', angleDeg: 295 },
+  { region: 'Long On', angleDeg: 335 },
+  { region: 'Long Off', angleDeg: 25 },
+  { region: 'Extra Cover', angleDeg: 62 },
+  { region: 'Point', angleDeg: 95 },
+  { region: 'Third Man', angleDeg: 135 },
+];
+
+function buildShotMeta({ runsOffBat, isWicket, wicketType, extraType }) {
+  const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+  const pitchLength = isWicket && wicketType === 'bowled'
+    ? 'Yorker'
+    : pick(['Full', 'Good Length', 'Back of Length', 'Short']);
+  const pitchLine = extraType === 'wide'
+    ? 'Wide Outside Off'
+    : pick(['Off Stump', 'Middle Stump', 'Leg Stump', 'Outside Off']);
+
+  if (extraType === 'wide') {
+    return {
+      shotType: 'Leave / Wide',
+      region: 'Keeper End',
+      angleDeg: 180,
+      distancePct: 18,
+      pitchLength,
+      pitchLine,
+    };
+  }
+
+  if (isWicket) {
+    const zone = pick(FIELD_REGIONS);
+    const shotMap = {
+      bowled: 'Clean Bowled',
+      lbw: 'Trapped in Front',
+      caught: 'Mistimed Loft',
+      runout: 'Direct Hit Attempt',
+      stumped: 'Beaten in Flight',
+    };
+    return {
+      shotType: shotMap[wicketType] || 'Dismissal',
+      region: wicketType === 'bowled' || wicketType === 'lbw' || wicketType === 'stumped' ? 'Stumps' : zone.region,
+      angleDeg: wicketType === 'bowled' || wicketType === 'lbw' || wicketType === 'stumped' ? 180 : zone.angleDeg,
+      distancePct: wicketType === 'caught' ? 58 : 14,
+      pitchLength,
+      pitchLine,
+    };
+  }
+
+  if (runsOffBat === 6) {
+    const zone = pick([FIELD_REGIONS[2], FIELD_REGIONS[3], FIELD_REGIONS[4], FIELD_REGIONS[5]]);
+    return {
+      shotType: pick(['Lofted Slog', 'Inside-Out Six', 'Pull Over Rope', 'Straight Drive Six']),
+      region: zone.region,
+      angleDeg: zone.angleDeg,
+      distancePct: 96,
+      pitchLength,
+      pitchLine,
+    };
+  }
+
+  if (runsOffBat === 4) {
+    const zone = pick(FIELD_REGIONS);
+    return {
+      shotType: pick(['Cover Drive', 'Pull Shot', 'Square Cut', 'Flick to Rope', 'Sweep']),
+      region: zone.region,
+      angleDeg: zone.angleDeg,
+      distancePct: 88,
+      pitchLength,
+      pitchLine,
+    };
+  }
+
+  if (runsOffBat === 0) {
+    return {
+      shotType: pick(['Solid Defense', 'Watchful Leave', 'Back to Bowler']),
+      region: 'Infield',
+      angleDeg: pick([10, 350, 75, 285]),
+      distancePct: 22,
+      pitchLength,
+      pitchLine,
+    };
+  }
+
+  const zone = pick(FIELD_REGIONS);
+  return {
+    shotType: pick(['Push into Gap', 'Wristy Flick', 'Dab to Third', 'Drive']),
+    region: zone.region,
+    angleDeg: zone.angleDeg,
+    distancePct: runsOffBat >= 2 ? 62 : 42,
+    pitchLength,
+    pitchLine,
+  };
 }

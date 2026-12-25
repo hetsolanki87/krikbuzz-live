@@ -5,6 +5,7 @@ import {
   calculateRunRate,
   canPredictOver,
   computeScorecard,
+  computeWinProbability,
   formatOvers,
   scorePrediction,
 } from '../server/cricket.js';
@@ -141,4 +142,32 @@ test('canPredictOver locks started overs and past innings', () => {
   assert.equal(canPredictOver(sc, 1, 2).allowed, true);
   assert.equal(canPredictOver(sc, 2, 1).allowed, true);
   assert.equal(canPredictOver(sc, 1, 6).allowed, false);
+});
+
+test('computeWinProbability stays bounded 0-100 and resolves 100/0 on chase completion', () => {
+  const teamA = { shortName: 'IND' };
+  const teamB = { shortName: 'AUS' };
+  const liveProb = computeWinProbability({
+    maxOvers: 5,
+    maxWickets: 10,
+    status: 'live',
+    currentInnings: 2,
+    inn1: { battingTeam: teamA, bowlingTeam: teamB, runs: 50, wickets: 2, legalBalls: 30 },
+    inn2: { battingTeam: teamB, bowlingTeam: teamA, runs: 42, wickets: 1, legalBalls: 18 },
+    target: 51,
+  });
+  assert.equal(liveProb.teamA + liveProb.teamB, 100);
+  assert.ok(liveProb.teamB > liveProb.teamA);
+
+  const doneProb = computeWinProbability({
+    maxOvers: 5,
+    maxWickets: 10,
+    status: 'completed',
+    currentInnings: 2,
+    inn1: { battingTeam: teamA, bowlingTeam: teamB, runs: 50, wickets: 2, legalBalls: 30 },
+    inn2: { battingTeam: teamB, bowlingTeam: teamA, runs: 52, wickets: 2, legalBalls: 25 },
+    target: 51,
+  });
+  assert.equal(doneProb.teamA, 0);
+  assert.equal(doneProb.teamB, 100);
 });

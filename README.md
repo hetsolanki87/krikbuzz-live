@@ -17,7 +17,10 @@ Mobile-first live cricket match centre with sub-second WebSocket fan-out, gap-fr
   - **Ask the Match** answers stats questions strictly from persisted SQLite ball data, runs a numeric grounding check against verified match facts, and explicitly refuses out-of-scope questions (never inventing numbers).
 - **M7 Product Quality**: Mobile-first dark stadium UI with bottom navigation, desktop two-column dashboard, loading skeletons, empty/error states, ARIA live regions, and keyboard accessibility.
 
-### Good to Have & Bonus
+### Good to Have & Bonus & Unique Features
+- **Virtual Stadium & Crowd Energy Meter**: Live fan reactions (`six`, `four`, `wicket`, `applause` via `POST /api/matches/:id/reactions`) drive a real-time `0–100%` stadium atmosphere meter (`Calm` → `Buzzing` → `Electric` → `Roaring Stadium`) broadcast via WebSocket.
+- **Win Probability & Momentum Tracker**: Real-time win probability split bar and ball-by-ball SVG momentum curve computed from exact match resources and run rates.
+- **Ball Impact Visualizer**: Top-down SVG cricket ground showing wagon-wheel shot vectors, pitch length/line, fielding region, and shot type after every delivery.
 - **G1 Horizontal Scaling**: Built-in Redis Pub/Sub adapter (`server/pubsub.js`) enabled via `REDIS_URL` so multiple server instances share WebSocket broadcasts without double-delivery.
 - **G2 Innings Summary**: Automatically generates a 3-highlight AI innings summary when Innings 1 or 2 concludes.
 - **PWA Offline Scorecard**: `manifest.json` + `sw.js` + `localStorage` snapshot cache for viewing the latest scorecard offline.

@@ -206,6 +206,31 @@ export function createApp({ store, matchService, ai, pubsub, getWsStats }) {
   });
 
   // --------------------------------------------------------------------------
+  // Virtual Stadium Reactions & Crowd Energy Meter (Feature #1)
+  // --------------------------------------------------------------------------
+  app.get('/api/matches/:id/reactions', (req, res) => {
+    const match = matchService.getMatch(req.params.id);
+    if (!match) return res.status(404).json({ error: 'Match not found.' });
+    res.json({ crowdEnergy: matchService.getCrowdEnergy(req.params.id) });
+  });
+
+  app.post('/api/matches/:id/reactions', auth.optionalAuth, (req, res) => {
+    const reactionType = req.body?.type;
+    const result = matchService.addReaction(
+      req.params.id,
+      reactionType,
+      req.user?.name || 'Crowd Fan'
+    );
+    if (result.error) {
+      return res.status(result.status).json({ error: result.error });
+    }
+    return res.status(201).json({
+      reaction: result.reaction,
+      crowdEnergy: result.crowdEnergy,
+    });
+  });
+
+  // --------------------------------------------------------------------------
   // Ask the Match (M6b: Grounded AI Q&A)
   // --------------------------------------------------------------------------
   app.post('/api/matches/:id/ask', auth.optionalAuth, async (req, res, next) => {

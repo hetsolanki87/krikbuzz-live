@@ -356,6 +356,24 @@ export function computeScorecard(matchMeta, balls) {
     Math.max(1, startedOvers > 0 ? startedOvers : activeInn.completedOvers + 1)
   );
 
+  // Compute live Win Probability & Momentum Timeline (Feature #2)
+  const winProbability = computeWinProbability({
+    maxOvers,
+    maxWickets,
+    status,
+    currentInnings,
+    inn1,
+    inn2,
+    target,
+  });
+
+  const momentumTimeline = buildMomentumTimeline(balls, {
+    maxOvers,
+    maxWickets,
+    teamA,
+    teamB,
+  });
+
   return {
     matchId: matchMeta.id,
     title: matchMeta.title,
@@ -396,9 +414,162 @@ export function computeScorecard(matchMeta, balls) {
       bowlerStats: currentBowler ? activeInn.bowlers[currentBowler] || null : null,
     },
     recentBalls,
+    winProbability,
+    momentumTimeline,
     innings: [formatInnings(inn1), formatInnings(inn2)],
     updatedAt: new Date().toISOString(),
   };
+}
+
+/**
+ * Computes grounded Win Probability (%) for Team A and Team B from exact match state.
+ * Uses par T20 run rate (9.0 RPO) & wickets in hand in 1st innings, and required run rate
+ * vs resources remaining in 2nd innings.
+ */
+export function computeWinProbability({
+  maxOvers,
+  maxWickets,
+  status,
+  currentInnings,
+  inn1,
+  inn2,
+  target,
+}) {
+  if (status === 'completed') {
+    if (inn2.runs >= (target ?? inn1.runs + 1)) {
+      return { teamA: 0, teamB: 100, favored: inn2.battingTeam.shortName, momentumLabel: 'Chase completed' };
+    }
+    if (inn1.runs > inn2.runs) {
+      return { teamA: 100, teamB: 0, favored: inn1.battingTeam.shortName, momentumLabel: 'Defended total' };
+    }
+    return { teamA: 50, teamB: 50, favored: 'TIE', momentumLabel: 'Tied match' };
+  }
+
+  const totalBalls = maxOvers * 6;
+  const parRpo = 9.0;
+
+  let probTeamA = 50;
+  let momentumLabel = 'Even contest';
+
+  if (currentInnings === 1) {
+    if (inn1.legalBalls === 0 && inn1.runs === 0) {
+      probTeamA = 50;
+    } else {
+      const progress = inn1.legalBalls / Math.max(1, totalBalls);
+      const currentRpo = inn1.legalBalls > 0 ? (inn1.runs * 6) / inn1.legalBalls : parRpo;
+      const runDiffFactor = (currentRpo - parRpo) * 2.4 * Math.max(0.35, progress);
+      const expectedWickets = progress * 3.2;
+      const wicketDiffFactor = (expectedWickets - inn1.wickets) * 4.5;
+      const raw = 50 + runDiffFactor + wicketDiffFactor;
+      probTeamA = Math.round(Math.max(8, Math.min(92, raw)));
+      momentumLabel =
+        probTeamA >= 60
+          ? `${inn1.battingTeam.shortName} accelerating`
+          : probTeamA <= 40
+            ? `${inn1.bowlingTeam.shortName} on top`
+            : 'Balanced 1st innings';
+    }
+  } else {
+    const chaseTarget = target ?? inn1.runs + 1;
+    const runsNeeded = Math.max(0, chaseTarget - inn2.runs);
+    const ballsRemaining = Math.max(0, totalBalls - inn2.legalBalls);
+    const wicketsInHand = Math.max(0, maxWickets - inn2.wickets);
+
+    if (runsNeeded <= 0) {
+      probTeamA = 0;
+    } else if (ballsRemaining === 0 || wicketsInHand === 0) {
+      probTeamA = 100;
+    } else {
+      const rrr = (runsNeeded * 6) / ballsRemaining;
+      const crr = inn2.legalBalls > 0 ? (inn2.runs * 6) / inn2.legalBalls : parRpo;
+      // Team B advantage rises when RRR is comfortable and wickets remain
+      const rrrPressure = (parRpo - rrr) * 4.8;
+      const formBoost = (crr - rrr) * 1.4;
+      const wicketBuffer = (wicketsInHand - 5) * 3.2;
+      const probTeamB = Math.round(Math.max(4, Math.min(96, 52 + rrrPressure + formBoost + wicketBuffer)));
+      probTeamA = 100 - probTeamB;
+      momentumLabel =
+        probTeamB >= 65
+          ? `${inn2.battingTeam.shortName} cruising`
+          : probTeamA >= 65
+            ? `${inn1.battingTeam.shortName} squeezing`
+            : 'Tight chase';
+    }
+  }
+
+  const probTeamB = 100 - probTeamA;
+  return {
+    teamA: probTeamA,
+    teamB: probTeamB,
+    favored: probTeamA === probTeamB ? 'EVEN' : probTeamA > probTeamB ? inn1.battingTeam.shortName : inn2.battingTeam.shortName,
+    momentumLabel,
+  };
+}
+
+function buildMomentumTimeline(balls, { maxOvers, maxWickets, teamA, teamB }) {
+  if (!balls || balls.length === 0) return [];
+  const totalBalls = maxOvers * 6;
+  const parRpo = 9.0;
+
+  let inn1Runs = 0;
+  let inn1Wickets = 0;
+  let inn1Legal = 0;
+  let inn2Runs = 0;
+  let inn2Wickets = 0;
+  let inn2Legal = 0;
+
+  const points = [];
+  for (const b of balls) {
+    const r = Number(b.totalRuns) || 0;
+    const legal = Boolean(b.legal);
+    const w = b.isWicket ? 1 : 0;
+
+    if (b.innings === 1) {
+      inn1Runs += r;
+      inn1Wickets += w;
+      if (legal) inn1Legal += 1;
+    } else {
+      inn2Runs += r;
+      inn2Wickets += w;
+      if (legal) inn2Legal += 1;
+    }
+
+    let teamAProb = 50;
+    if (b.innings === 1) {
+      const progress = inn1Legal / Math.max(1, totalBalls);
+      const crr = inn1Legal > 0 ? (inn1Runs * 6) / inn1Legal : parRpo;
+      const raw = 50 + (crr - parRpo) * 2.4 * Math.max(0.35, progress) + (progress * 3.2 - inn1Wickets) * 4.5;
+      teamAProb = Math.round(Math.max(8, Math.min(92, raw)));
+    } else {
+      const target = inn1Runs + 1;
+      const runsNeeded = Math.max(0, target - inn2Runs);
+      const ballsRem = Math.max(0, totalBalls - inn2Legal);
+      const wktHand = Math.max(0, maxWickets - inn2Wickets);
+      if (runsNeeded <= 0) teamAProb = 0;
+      else if (ballsRem === 0 || wktHand === 0) teamAProb = 100;
+      else {
+        const rrr = (runsNeeded * 6) / ballsRem;
+        const crr = inn2Legal > 0 ? (inn2Runs * 6) / inn2Legal : parRpo;
+        const probB = Math.round(Math.max(4, Math.min(96, 52 + (parRpo - rrr) * 4.8 + (crr - rrr) * 1.4 + (wktHand - 5) * 3.2)));
+        teamAProb = 100 - probB;
+      }
+    }
+
+    points.push({
+      seq: b.seq,
+      innings: b.innings,
+      overDisplay: b.overDisplay,
+      teamAProb,
+      teamBProb: 100 - teamAProb,
+      label: b.label,
+      isWicket: Boolean(b.isWicket),
+      runs: r,
+      teamAShort: teamA.shortName,
+      teamBShort: teamB.shortName,
+    });
+  }
+
+  return points.slice(-36);
 }
 
 /**

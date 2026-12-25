@@ -34,6 +34,13 @@ export function useMatchStream({ matchId = 'demo', onWicket }) {
   const [summaries, setSummaries] = useState([]);
   const [leaderboard, setLeaderboard] = useState([]);
   const [chatMessages, setChatMessages] = useState([]);
+  const [crowdEnergy, setCrowdEnergy] = useState({
+    energy: 24,
+    atmosphere: 'Calm',
+    recentCounts: { six: 0, four: 0, wicket: 0, applause: 0 },
+    totals: { six: 0, four: 0, wicket: 0, applause: 0 },
+  });
+  const [lastReaction, setLastReaction] = useState(null);
   const [lastSeq, setLastSeq] = useState(0);
   const [replayedCount, setReplayedCount] = useState(0);
 
@@ -44,15 +51,17 @@ export function useMatchStream({ matchId = 'demo', onWicket }) {
 
   const refreshAuxiliary = useCallback(async () => {
     try {
-      const [matchRes, chatRes] = await Promise.all([
+      const [matchRes, chatRes, reactRes] = await Promise.all([
         api.getMatch(matchId),
         api.getChat(matchId),
+        api.getReactions(matchId).catch(() => null),
       ]);
       setScorecard(matchRes.scorecard);
       cycleRef.current = matchRes.scorecard?.cycle ?? null;
       setSummaries(matchRes.summaries || []);
       setLeaderboard(matchRes.leaderboard || []);
       setChatMessages(chatRes.messages || []);
+      if (reactRes?.crowdEnergy) setCrowdEnergy(reactRes.crowdEnergy);
       saveOfflineSnapshot(matchId, {
         scorecard: matchRes.scorecard,
         summaries: matchRes.summaries || [],
@@ -151,6 +160,9 @@ export function useMatchStream({ matchId = 'demo', onWicket }) {
             setScorecard(msg.scorecard);
             saveOfflineSnapshot(matchId, { scorecard: msg.scorecard });
           }
+          if (msg.crowdEnergy) {
+            setCrowdEnergy(msg.crowdEnergy);
+          }
 
           if (msg.isWicket && onWicketRef.current) {
             onWicketRef.current(msg);
@@ -177,7 +189,14 @@ export function useMatchStream({ matchId = 'demo', onWicket }) {
           }
           if (msg.summaries) setSummaries(msg.summaries);
           if (msg.leaderboard) setLeaderboard(msg.leaderboard);
+          if (msg.crowdEnergy) setCrowdEnergy(msg.crowdEnergy);
           setLoading(false);
+          return;
+        }
+
+        if (msg.type === 'crowd_energy') {
+          if (msg.crowdEnergy) setCrowdEnergy(msg.crowdEnergy);
+          if (msg.reaction) setLastReaction(msg.reaction);
           return;
         }
 
@@ -253,6 +272,8 @@ export function useMatchStream({ matchId = 'demo', onWicket }) {
     summaries,
     leaderboard,
     chatMessages,
+    crowdEnergy,
+    lastReaction,
     lastSeq,
     replayedCount,
     setChatMessages,

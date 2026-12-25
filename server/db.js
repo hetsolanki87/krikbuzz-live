@@ -65,6 +65,7 @@ export function createDatabase(dbPath = config.dbPath) {
       bowler TEXT NOT NULL,
       label TEXT NOT NULL,
       commentary TEXT,
+      shot_meta_json TEXT,
       created_at TEXT NOT NULL,
       UNIQUE(match_id, seq)
     );
@@ -118,6 +119,12 @@ export function createDatabase(dbPath = config.dbPath) {
   `);
 
   const now = new Date().toISOString();
+
+  // Safe migration if upgrading an existing local SQLite file
+  const ballCols = db.prepare('PRAGMA table_info(balls)').all().map((c) => c.name);
+  if (!ballCols.includes('shot_meta_json')) {
+    db.exec('ALTER TABLE balls ADD COLUMN shot_meta_json TEXT');
+  }
 
   // Seed default admin if not present
   const existingAdmin = db
@@ -219,6 +226,7 @@ export function mapBallRow(row) {
     bowler: row.bowler,
     label: row.label,
     commentary: row.commentary || null,
+    shotMeta: row.shot_meta_json ? JSON.parse(row.shot_meta_json) : null,
     timestamp: row.created_at,
   };
 }
@@ -250,13 +258,13 @@ export function createStore(db) {
         legal, runs_off_bat, extras, extra_type, total_runs,
         is_wicket, wicket_type, dismissed_player,
         batter, non_striker, next_striker, next_non_striker, bowler,
-        label, commentary, created_at
+        label, commentary, shot_meta_json, created_at
       ) VALUES (
         @id, @match_id, @seq, @cycle, @innings, @over, @ball_in_over, @over_display,
         @legal, @runs_off_bat, @extras, @extra_type, @total_runs,
         @is_wicket, @wicket_type, @dismissed_player,
         @batter, @non_striker, @next_striker, @next_non_striker, @bowler,
-        @label, @commentary, @created_at
+        @label, @commentary, @shot_meta_json, @created_at
       )
     `),
     updateBallCommentary: db.prepare(
@@ -350,6 +358,7 @@ export function createStore(db) {
       bowler: ballInput.bowler,
       label: ballInput.label,
       commentary: ballInput.commentary || null,
+      shot_meta_json: ballInput.shotMeta ? JSON.stringify(ballInput.shotMeta) : null,
       created_at: now,
     };
 
@@ -370,6 +379,12 @@ export function createStore(db) {
     createUser({ email, name, passwordHash, role = 'fan' }) {
       const id = crypto.randomUUID();
       const now = new Date().toISOString();
+
+  // Safe migration if upgrading an existing local SQLite file
+  const ballCols = db.prepare('PRAGMA table_info(balls)').all().map((c) => c.name);
+  if (!ballCols.includes('shot_meta_json')) {
+    db.exec('ALTER TABLE balls ADD COLUMN shot_meta_json TEXT');
+  }
       stmts.insertUser.run(id, email.toLowerCase(), name, passwordHash, role, now);
       return stmts.getUserById.get(id);
     },
@@ -407,6 +422,12 @@ export function createStore(db) {
     createPrediction({ matchId, cycle, userId, innings, over, bucket }) {
       const id = crypto.randomUUID();
       const now = new Date().toISOString();
+
+  // Safe migration if upgrading an existing local SQLite file
+  const ballCols = db.prepare('PRAGMA table_info(balls)').all().map((c) => c.name);
+  if (!ballCols.includes('shot_meta_json')) {
+    db.exec('ALTER TABLE balls ADD COLUMN shot_meta_json TEXT');
+  }
       stmts.insertPrediction.run(id, matchId, cycle, userId, innings, over, bucket, now);
       return {
         id,
@@ -457,6 +478,12 @@ export function createStore(db) {
     addChatMessage({ matchId, userId, userName, userRole, text }) {
       const id = crypto.randomUUID();
       const now = new Date().toISOString();
+
+  // Safe migration if upgrading an existing local SQLite file
+  const ballCols = db.prepare('PRAGMA table_info(balls)').all().map((c) => c.name);
+  if (!ballCols.includes('shot_meta_json')) {
+    db.exec('ALTER TABLE balls ADD COLUMN shot_meta_json TEXT');
+  }
       stmts.insertChat.run(id, matchId, userId, userName, userRole, text, now);
       return {
         id,
@@ -510,6 +537,12 @@ export function createStore(db) {
     saveInningsSummary({ matchId, cycle, innings, summary, highlights }) {
       const id = crypto.randomUUID();
       const now = new Date().toISOString();
+
+  // Safe migration if upgrading an existing local SQLite file
+  const ballCols = db.prepare('PRAGMA table_info(balls)').all().map((c) => c.name);
+  if (!ballCols.includes('shot_meta_json')) {
+    db.exec('ALTER TABLE balls ADD COLUMN shot_meta_json TEXT');
+  }
       stmts.insertInningsSummary.run(
         id,
         matchId,

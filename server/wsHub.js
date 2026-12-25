@@ -130,6 +130,7 @@ export function createWsHub({ server, pubsub, matchService }) {
           scorecard: snapshot.scorecard,
           summaries: snapshot.summaries,
           leaderboard: snapshot.leaderboard,
+          crowdEnergy: matchService.getCrowdEnergy(matchId),
         })
       );
     }

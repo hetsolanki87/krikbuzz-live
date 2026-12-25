@@ -174,6 +174,26 @@ test('HTTP contract, RBAC, predictions, rate-limit, moderation, and Ask the matc
       body: { text: '6th message too fast' },
     });
     assert.equal(rateLimited.status, 429);
+
+    // 11. Virtual Stadium Crowd Energy Reactions + Shot Meta + Win Probability
+    assert.ok(simBall1.data.balls[0].shotMeta);
+    assert.ok(simBall1.data.balls[0].shotMeta.shotType);
+    assert.ok(simBall1.data.scorecard.winProbability);
+
+    const reactRes = await jsonReq(baseUrl, '/api/matches/demo/reactions', {
+      method: 'POST',
+      token: fanToken,
+      body: { type: 'six' },
+    });
+    assert.equal(reactRes.status, 201);
+    assert.ok(reactRes.data.crowdEnergy.energy > 0);
+    assert.equal(reactRes.data.crowdEnergy.totals.six, 1);
+
+    const badReact = await jsonReq(baseUrl, '/api/matches/demo/reactions', {
+      method: 'POST',
+      body: { type: 'invalid' },
+    });
+    assert.equal(badReact.status, 400);
   } finally {
     await runtime.stop();
   }
