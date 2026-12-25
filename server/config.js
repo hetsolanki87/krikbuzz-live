@@ -9,7 +9,9 @@ export const config = {
   port: Number.isFinite(rawPort) ? rawPort : 3000,
   nodeEnv: process.env.NODE_ENV || 'development',
   jwtSecret: process.env.JWT_SECRET || 'krikbuzz-dev-secret-change-in-production-9f8e7d',
-  dbPath: process.env.DB_PATH || path.resolve(process.cwd(), 'data', 'krikbuzz.sqlite'),
+  dbPath:
+    process.env.DB_PATH ||
+    (process.env.VERCEL ? '/tmp/krikbuzz.sqlite' : path.resolve(process.cwd(), 'data', 'krikbuzz.sqlite')),
 
   adminEmail: (process.env.ADMIN_EMAIL || 'admin@krikbuzz.live').toLowerCase(),
   adminPassword: process.env.ADMIN_PASSWORD || 'Admin@12345',

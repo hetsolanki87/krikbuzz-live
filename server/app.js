@@ -271,10 +271,10 @@ export function createApp({ store, matchService, ai, pubsub, getWsStats }) {
   );
 
   // --------------------------------------------------------------------------
-  // Serve Built Frontend (SPA) in production or when dist/ exists
+  // Serve Built Frontend (SPA) in local/standalone mode (Vercel serves dist/ via CDN)
   // --------------------------------------------------------------------------
   const distDir = path.resolve(process.cwd(), 'dist');
-  if (fs.existsSync(distDir)) {
+  if (!process.env.VERCEL && fs.existsSync(distDir)) {
     app.use(express.static(distDir));
     app.get('*', (req, res, next) => {
       if (req.path.startsWith('/api/') || req.path.startsWith('/ws')) {
